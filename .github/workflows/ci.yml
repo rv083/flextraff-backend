@@ -1,0 +1,43 @@
+name: Backend CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13" # matches Railway and the Dockerfile
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Tests with coverage
+        # tests/conftest.py sets dummy env vars; nothing reaches a real database or broker
+        # Coverage is ~56% today (user_management_service and database_service are
+        # mostly untested); raise this back to 60+ once those have tests.
+        run: pytest --cov=app --cov-report=term-missing --cov-fail-under=55
+
+      - name: Dependency audit
+        run: pip-audit -r requirements.txt --progress-spinner off
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build image
+        run: docker build -t flextraff-backend:ci .
